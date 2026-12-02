@@ -142,18 +142,70 @@ def download_hf_file(repo_id, filename, dest_dir):
         t.join(timeout=2)
 
 
+def get_gpu_vram_mib():
+    try:
+        out = subprocess.check_output(
+            ["nvidia-smi", "--query-gpu=memory.total", "--format=csv,noheader,nounits"],
+            text=True,
+            timeout=5,
+        )
+        return int(out.strip().splitlines()[0].strip())
+    except Exception:
+        return 16384
+
+
+def pick_repo_file(repo_id, explicit_file, prefer_gguf=True):
+    if explicit_file and explicit_file.lower() != "auto":
+        return explicit_file
+
+    from huggingface_hub import HfApi
+
+    api = HfApi(token=HF_TOKEN or None)
+    files = api.list_repo_files(repo_id=repo_id)
+    ggufs = [f for f in files if f.lower().endswith(".gguf")]
+    safetensors = [f for f in files if f.lower().endswith(".safetensors")]
+
+    candidates = ggufs if (prefer_gguf and ggufs) else (safetensors or ggufs)
+    if not candidates:
+        raise RuntimeError(f"No .gguf or .safetensors model files found in {repo_id}")
+
+    if len(candidates) == 1:
+        return candidates[0]
+
+    vram = get_gpu_vram_mib()
+    if vram >= 40000:
+        prefs = ["q8_0", "bf16", "fp16", "fp8", "q6_k", "q5_k_m", "q4_k_m"]
+    elif vram >= 20000:
+        prefs = ["q5_k_m", "q4_k_m", "fp8", "q4_k_s", "q4_0", "q6_k", "q3_k_m"]
+    else:
+        prefs = ["q4_k_s", "q4_k_m", "q4_0", "q3_k_m", "q3_k_s", "q2_k", "fp8"]
+
+    for tag in prefs:
+        for f in candidates:
+            if tag in f.lower():
+                print(f"Auto-selected {f} from {repo_id} (VRAM: {vram} MiB)", flush=True)
+                return f
+
+    print(f"Auto-selected first candidate {candidates[0]} from {repo_id}", flush=True)
+    return candidates[0]
+
+
 def download_models():
     tasks = []
-    if HF_REPO and MODEL_FILE:
-        sub = "unet" if MODEL_FILE.lower().endswith(".gguf") else "diffusion_models"
-        tasks.append(("Main model", HF_REPO, MODEL_FILE, COMFY_DIR / "models" / sub))
-    if TE_REPO and TE_FILE:
-        tasks.append(("Text Encoder", TE_REPO, TE_FILE, COMFY_DIR / "models" / "text_encoders"))
-    if VAE_REPO and VAE_FILE:
-        tasks.append(("VAE", VAE_REPO, VAE_FILE, COMFY_DIR / "models" / "vae"))
+    if HF_REPO:
+        write_status("running", "download", f"Checking files in {HF_REPO}...", 0.05)
+        resolved_model = pick_repo_file(HF_REPO, MODEL_FILE, prefer_gguf=True)
+        sub = "unet" if resolved_model.lower().endswith(".gguf") else "diffusion_models"
+        tasks.append(("Main model", HF_REPO, resolved_model, COMFY_DIR / "models" / sub))
+    if TE_REPO:
+        resolved_te = pick_repo_file(TE_REPO, TE_FILE, prefer_gguf=False)
+        tasks.append(("Text Encoder", TE_REPO, resolved_te, COMFY_DIR / "models" / "text_encoders"))
+    if VAE_REPO:
+        resolved_vae = pick_repo_file(VAE_REPO, VAE_FILE, prefer_gguf=False)
+        tasks.append(("VAE", VAE_REPO, resolved_vae, COMFY_DIR / "models" / "vae"))
 
     if not tasks:
-        write_status("running", "download", "No model files specified, skipping download", 1.0)
+        write_status("running", "download", "No model repo specified, skipping download", 1.0)
         return []
 
     downloaded = []

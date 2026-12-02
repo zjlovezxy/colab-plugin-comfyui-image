@@ -32,11 +32,11 @@ id = "model_file"
 type = "text"
 default = ""
 [inputs.label]
-en = "Model filename in repo (optional)"
-zh-CN = "仓库内的模型文件名（可选）"
+en = "Model filename in repo (optional, auto if empty)"
+zh-CN = "仓库内的模型文件名（留空则自动按显存挑选下载）"
 [inputs.help]
-en = "Exact filename, e.g. model-Q4_K_M.gguf or model-fp8.safetensors. .gguf goes to models/unet, others to models/diffusion_models."
-zh-CN = "精确文件名，例如 model-Q4_K_M.gguf 或 model-fp8.safetensors。.gguf 自动放入 models/unet，其余放入 models/diffusion_models。"
+en = "Leave empty to auto-pick the best .gguf/.safetensors file from Hugging Face for your GPU VRAM, or enter an exact filename."
+zh-CN = "留空会自动查询 Hugging Face 仓库并按当前 GPU 显存挑选最合适的 .gguf/.safetensors 文件下载；也可手动填精确文件名。"
 
 [[inputs]]
 id = "text_encoder_repo"
