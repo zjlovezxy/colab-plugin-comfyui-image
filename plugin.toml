@@ -19,7 +19,7 @@ high_mem = false
 [[inputs]]
 id = "hf_repo"
 type = "text"
-default = "chatrlabs/Qwen-Image-2.1-Uncensored-Omni-Quantize"
+default = "chatrlabs/Qwen-Image-2.1-Uncensored-Omni-Quantized"
 [inputs.label]
 en = "Model Hugging Face repo (optional)"
 zh-CN = "主模型 Hugging Face 仓库（可选）"
