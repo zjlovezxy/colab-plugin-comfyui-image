@@ -1,0 +1,135 @@
+api = 1
+id = "comfyui-image"
+version = "0.1.0"
+needs = ["hf_token", "drive"]
+
+[name]
+en = "ComfyUI Image Studio"
+zh-CN = "ComfyUI 纯净生图工坊"
+
+[description]
+en = "Run ComfyUI with GGUF & Manager support on Colab GPU for image generation models (e.g. Qwen-Image, FLUX, SDXL)."
+zh-CN = "在 Colab GPU 上一键启动纯净 ComfyUI（含 GGUF 与 Manager 节点），专注生图模型（如 Qwen-Image、FLUX、SDXL）。"
+
+[provision]
+accelerator = "L4"
+min_vram_mib = 0
+high_mem = false
+
+[[inputs]]
+id = "hf_repo"
+type = "text"
+default = "chatrlabs/Qwen-Image-2.1-Uncensored-Omni-Quantize"
+[inputs.label]
+en = "Model Hugging Face repo (optional)"
+zh-CN = "主模型 Hugging Face 仓库（可选）"
+[inputs.help]
+en = "Leave empty to launch bare ComfyUI without downloading a model."
+zh-CN = "留空则只启动纯净 ComfyUI，不自动下载主模型。"
+
+[[inputs]]
+id = "model_file"
+type = "text"
+default = ""
+[inputs.label]
+en = "Model filename in repo (optional)"
+zh-CN = "仓库内的模型文件名（可选）"
+[inputs.help]
+en = "Exact filename, e.g. model-Q4_K_M.gguf or model-fp8.safetensors. .gguf goes to models/unet, others to models/diffusion_models."
+zh-CN = "精确文件名，例如 model-Q4_K_M.gguf 或 model-fp8.safetensors。.gguf 自动放入 models/unet，其余放入 models/diffusion_models。"
+
+[[inputs]]
+id = "text_encoder_repo"
+type = "text"
+default = ""
+[inputs.label]
+en = "Text Encoder repo (optional)"
+zh-CN = "Text Encoder 仓库（可选）"
+[inputs.help]
+en = "Optional Hugging Face repo for the text encoder (saved to models/text_encoders)."
+zh-CN = "可选，配套文本编码器的 HF 仓库（下载到 models/text_encoders）。"
+
+[[inputs]]
+id = "text_encoder_file"
+type = "text"
+default = ""
+[inputs.label]
+en = "Text Encoder filename (optional)"
+zh-CN = "Text Encoder 文件名（可选）"
+
+[[inputs]]
+id = "vae_repo"
+type = "text"
+default = ""
+[inputs.label]
+en = "VAE repo (optional)"
+zh-CN = "VAE 仓库（可选）"
+[inputs.help]
+en = "Optional Hugging Face repo for the VAE (saved to models/vae)."
+zh-CN = "可选，配套 VAE 的 HF 仓库（下载到 models/vae）。"
+
+[[inputs]]
+id = "vae_file"
+type = "text"
+default = ""
+[inputs.label]
+en = "VAE filename (optional)"
+zh-CN = "VAE 文件名（可选）"
+
+[[inputs]]
+id = "install_extra_nodes"
+type = "bool"
+default = true
+[inputs.label]
+en = "Install ComfyUI-GGUF & ComfyUI-Manager"
+zh-CN = "安装 ComfyUI-GGUF 与 ComfyUI-Manager"
+[inputs.help]
+en = "Required for loading .gguf quantized image models and installing missing workflow nodes."
+zh-CN = "加载 .gguf 量化生图模型及一键补齐缺失节点时建议开启。"
+
+[[inputs]]
+id = "port"
+type = "number"
+default = 8188
+min = 1024
+max = 65535
+[inputs.label]
+en = "ComfyUI port"
+zh-CN = "ComfyUI 端口"
+
+[run]
+script = "worker.py"
+
+[[stages]]
+id = "install"
+[stages.label]
+en = "Install ComfyUI & nodes"
+zh-CN = "安装 ComfyUI 与节点"
+
+[[stages]]
+id = "download"
+[stages.label]
+en = "Download model weights"
+zh-CN = "下载模型权重"
+
+[[stages]]
+id = "server"
+[stages.label]
+en = "Start ComfyUI server"
+zh-CN = "启动 ComfyUI 服务"
+
+[[endpoints]]
+id = "comfyui"
+port_input = "port"
+path = "/"
+health = "/system_stats"
+kind = "http"
+[endpoints.label]
+en = "ComfyUI Web UI"
+zh-CN = "ComfyUI 网页界面"
+
+[[keep]]
+path = "/content/ComfyUI/output"
+[keep.label]
+en = "Generated images"
+zh-CN = "生成的图片"
