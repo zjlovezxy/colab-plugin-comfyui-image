@@ -46,8 +46,12 @@ def touch_heartbeat():
     HEARTBEAT_FILE.touch()
 
 
-def run_cmd(cmd, cwd=None, log_name="setup.log"):
+def run_cmd(cmd, cwd=None, log_name="setup.log", label=None):
     log_path = RUN_DIR / log_name
+    desc = label or " ".join(cmd[:4])
+    print(f"[start] {desc}", flush=True)
+    t0 = time.time()
+    last_print = t0
     with open(log_path, "ab") as log_f:
         proc = subprocess.Popen(
             cmd,
@@ -57,13 +61,19 @@ def run_cmd(cmd, cwd=None, log_name="setup.log"):
         )
         while proc.poll() is None:
             touch_heartbeat()
+            now = time.time()
+            if now - last_print >= 15:
+                print(f"[running] {desc} ({int(now - t0)}s)...", flush=True)
+                last_print = now
             if stop_event.is_set():
                 proc.terminate()
                 raise RuntimeError("Run cancelled")
-            time.sleep(5)
+            time.sleep(3)
+        elapsed = int(time.time() - t0)
         if proc.returncode != 0:
             tail = log_path.read_text(encoding="utf-8", errors="replace")[-1500:]
-            raise RuntimeError(f"Command failed ({' '.join(cmd)}):\n{tail}")
+            raise RuntimeError(f"Command failed ({desc}, {elapsed}s):\n{tail}")
+        print(f"[done] {desc} ({elapsed}s)", flush=True)
 
 
 def setup_drive_links():
@@ -86,9 +96,25 @@ def setup_drive_links():
 def install_comfyui():
     write_status("running", "install", "Installing ComfyUI...", 0.1)
     if not COMFY_DIR.exists():
-        run_cmd(["git", "clone", "--depth", "1", "https://github.com/comfyanonymous/ComfyUI.git", str(COMFY_DIR)])
-    write_status("running", "install", "Installing Python dependencies...", 0.4)
-    run_cmd([sys.executable, "-m", "pip", "install", "-q", "-r", str(COMFY_DIR / "requirements.txt"), "huggingface_hub"])
+        run_cmd(
+            ["git", "clone", "--depth", "1", "https://github.com/comfyanonymous/ComfyUI.git", str(COMFY_DIR)],
+            label="git clone ComfyUI",
+        )
+
+    write_status("running", "install", "Installing Python dependencies (keeping Colab PyTorch)...", 0.4)
+    # Colab already has CUDA-matched torch/torchvision/torchaudio; skip reinstalling them.
+    req_lines = (COMFY_DIR / "requirements.txt").read_text(encoding="utf-8").splitlines()
+    filtered = [
+        line for line in req_lines
+        if line.strip() and not line.strip().startswith("#")
+        and not line.strip().lower().startswith(("torch", "torchvision", "torchaudio", "torchsde"))
+    ]
+    filtered_req = RUN_DIR / "comfy_reqs.txt"
+    filtered_req.write_text("\n".join(filtered) + "\n", encoding="utf-8")
+    run_cmd(
+        [sys.executable, "-m", "pip", "install", "-q", "--no-input", "-r", str(filtered_req), "torchsde", "huggingface_hub"],
+        label="pip install ComfyUI deps",
+    )
 
     if INSTALL_EXTRA:
         custom_dir = COMFY_DIR / "custom_nodes"
@@ -97,14 +123,23 @@ def install_comfyui():
         write_status("running", "install", "Installing ComfyUI-GGUF...", 0.7)
         gguf_dir = custom_dir / "ComfyUI-GGUF"
         if not gguf_dir.exists():
-            run_cmd(["git", "clone", "--depth", "1", "https://github.com/city96/ComfyUI-GGUF.git", str(gguf_dir)])
+            run_cmd(
+                ["git", "clone", "--depth", "1", "https://github.com/city96/ComfyUI-GGUF.git", str(gguf_dir)],
+                label="git clone ComfyUI-GGUF",
+            )
         if (gguf_dir / "requirements.txt").exists():
-            run_cmd([sys.executable, "-m", "pip", "install", "-q", "-r", str(gguf_dir / "requirements.txt")])
+            run_cmd(
+                [sys.executable, "-m", "pip", "install", "-q", "--no-input", "-r", str(gguf_dir / "requirements.txt")],
+                label="pip install ComfyUI-GGUF deps",
+            )
 
         write_status("running", "install", "Installing ComfyUI-Manager...", 0.85)
         mgr_dir = custom_dir / "ComfyUI-Manager"
         if not mgr_dir.exists():
-            run_cmd(["git", "clone", "--depth", "1", "https://github.com/ltdrdata/ComfyUI-Manager.git", str(mgr_dir)])
+            run_cmd(
+                ["git", "clone", "--depth", "1", "https://github.com/ltdrdata/ComfyUI-Manager.git", str(mgr_dir)],
+                label="git clone ComfyUI-Manager",
+            )
 
     setup_drive_links()
     write_status("running", "install", "ComfyUI ready", 1.0)
